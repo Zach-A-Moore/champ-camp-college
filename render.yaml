@@ -52,3 +52,5 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: DONATION_URL         # optional Stripe Payment Link (https://buy.stripe.com/...); empty = "coming soon"
+        sync: false
