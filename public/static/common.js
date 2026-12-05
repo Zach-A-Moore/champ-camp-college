@@ -317,7 +317,7 @@ const Demo = (() => {
 
   const config = () => {
     const s = st();
-    return {csrf: "demo", turnstileSiteKey: "", contactEmail: "", priceCents: 500, paymentsSimulated: true, user: s.me ? {email: s.me.email, role: s.me.role} : null};
+    return {csrf: "demo", turnstileSiteKey: "", contactEmail: "", priceCents: 500, paymentsSimulated: true, donationUrl: "", user: s.me ? {email: s.me.email, role: s.me.role} : null};
   };
 
   function regView(s, r) {

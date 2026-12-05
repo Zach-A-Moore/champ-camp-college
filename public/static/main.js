@@ -121,8 +121,20 @@
     });
   });
 
+  // Donations go to a Stripe-hosted Payment Link set by the server. Only Stripe link origins are allowed.
+  function safeDonation(url) {
+    try {
+      const u = new URL(url);
+      return (u.origin === "https://buy.stripe.com" || u.origin === "https://donate.stripe.com") && u.pathname.length > 1;
+    } catch { return false; }
+  }
+
   CCC.init().then(c => {
     if (c.user && !$("#regEmail").value) $("#regEmail").value = c.user.email;
+    if (c.donationUrl && safeDonation(c.donationUrl)) {
+      $("#donateSlot").replaceChildren(h("a", {class: "btn", href: c.donationUrl, rel: "noopener", text: "Donate to Champ Camp"}),
+        h("br"), h("span", {class: "muted", text: "Secure payment by Stripe. Choose any amount."}));
+    }
     if (c.contactEmail) {
       $("#supportContact").replaceChildren("Want to sponsor a talk or help now? Email ",
         h("a", {href: "mailto:" + c.contactEmail, text: c.contactEmail}), ".");

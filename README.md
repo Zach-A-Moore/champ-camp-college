@@ -60,6 +60,8 @@ development only.
 - `CONTACT_EMAIL` – optional; shown in the footer and support section when set
 - `STRIPE_SECRET_KEY` – Stripe secret key (`sk_test_…` for the demo, `sk_live_…` to take real money); required in production
 - `STRIPE_WEBHOOK_SECRET` – signing secret (`whsec_…`) of the webhook endpoint below; required in production
+- `DONATION_URL` – optional Stripe Payment Link for the Donate button (`https://buy.stripe.com/…`). Empty keeps the
+  button as "Online donations coming soon". Any other kind of URL stops the app from starting in production.
 - `REGISTRATION_PRICE_CENTS` – registration price, default `500` ($5)
 - `PORT` – provided by Render and used by Gunicorn
 

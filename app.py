@@ -39,6 +39,11 @@ CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
 PRICE_CENTS = int(os.environ.get("REGISTRATION_PRICE_CENTS", "500") or 500)
+# Optional Stripe Payment Link for donations. Stripe hosts the whole donation flow, so no card data,
+# donor details or webhook traffic for donations ever reach this server. Only Stripe link URLs are accepted.
+DONATION_URL_RAW = os.environ.get("DONATION_URL", "").strip()
+DONATION_URL_RE = r"https://(buy|donate)\.stripe\.com/[A-Za-z0-9_\-]{4,100}"
+DONATION_URL = DONATION_URL_RAW if re.fullmatch(DONATION_URL_RE, DONATION_URL_RAW) else ""
 # Without a Stripe key, development skips the payment step (clearly labeled). Production always requires Stripe.
 PAYMENTS_SIMULATED = not STRIPE_SECRET_KEY and not IS_PROD
 ACTIVE_REG = "r.cancelled_at IS NULL AND r.payment_status IN ('paid','free')"
@@ -79,6 +84,8 @@ def validate_production_config():
         missing.append("STRIPE_WEBHOOK_SECRET (the signing secret of your Stripe webhook endpoint)")
     if not 50 <= PRICE_CENTS <= 100_000:
         missing.append("REGISTRATION_PRICE_CENTS (between 50 and 100000)")
+    if DONATION_URL_RAW and not DONATION_URL:
+        missing.append("DONATION_URL (a Stripe Payment Link such as https://buy.stripe.com/..., or leave it empty)")
     if missing:
         raise RuntimeError("Production startup configuration is invalid: " + ", ".join(missing))
 
@@ -458,6 +465,7 @@ def config():
         contactEmail=CONTACT_EMAIL,
         priceCents=PRICE_CENTS,
         paymentsSimulated=PAYMENTS_SIMULATED,
+        donationUrl=DONATION_URL,
         user={"email": u["email"], "role": u["role"]} if u else None,
     )
 
