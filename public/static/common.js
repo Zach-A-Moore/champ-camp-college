@@ -197,15 +197,34 @@ const CCC = (() => {
       navLink("about.html", "About", "about"),
       navLink("faq.html", "FAQ", "faq"),
     ];
+    let account = null;
     if (user) {
-      if (user.role === "admin") items.push(navLink("admin.html", "Admin", "admin"));
-      items.push(navLink("account.html", "My account", "account"));
-      items.push(h("li", {class: "nav-user", title: user.email, text: user.email}));
-      items.push(h("li", {}, h("button", {type: "button", class: "linklike", text: "Log out", onclick: logout})));
+      // Account links live in a small disclosure menu so a long email can't push the bar onto two rows.
+      const menu = h("ul", {class: "acct-menu", id: "acct-menu"},
+        h("li", {class: "acct-email"}, h("span", {class: "sr-only", text: "Signed in as "}), user.email),
+        user.role === "admin" ? navLink("admin.html", "Admin", "admin") : null,
+        navLink("account.html", "My account", "account"),
+        h("li", {}, h("button", {type: "button", class: "linklike", text: "Log out", onclick: logout})));
+      const btn = h("button", {type: "button", class: "acct-toggle linklike", "aria-expanded": "false", "aria-controls": "acct-menu",
+        onclick: () => setAcct(btn.getAttribute("aria-expanded") !== "true")},
+        h("span", {class: "acct-label", text: "Account"}), h("span", {class: "caret", "aria-hidden": "true", text: "\u25BE"}));
+      account = h("li", {class: "acct"}, btn, menu);
+      const setAcct = open => {
+        btn.setAttribute("aria-expanded", String(open));
+        account.classList.toggle("open", open);
+        btn.lastChild.textContent = open ? "\u25B4" : "\u25BE";
+      };
+      account.addEventListener("keydown", e => {
+        if (e.key === "Escape" && account.classList.contains("open")) { setAcct(false); btn.focus(); }
+      });
+      account.addEventListener("focusout", e => { if (!account.contains(e.relatedTarget)) setAcct(false); });
+      document.addEventListener("click", e => { if (account.isConnected && !account.contains(e.target)) setAcct(false); });
+      if (["admin", "account"].includes(page)) btn.classList.add("current");
+      items.push(account);
     } else {
       items.push(navLink("login.html", "Log in", "login"));
     }
-    items.push(h("li", {}, h("a", {class: "nav-cta", href: "index.html#register", text: "Register"})));
+    items.push(h("li", {class: "cta-item"}, h("a", {class: "nav-cta", href: "index.html#register", text: "Register"})));
     const nav = h("nav", {class: "site-nav", id: "site-nav", "aria-label": "Main"}, h("ul", {}, items));
     const toggle = h("button", {type: "button", class: "nav-toggle", "aria-expanded": "false", "aria-controls": "site-nav",
       text: "Menu", onclick: () => {
