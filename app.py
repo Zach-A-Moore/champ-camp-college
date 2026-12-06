@@ -52,6 +52,8 @@ MAX_CODE_ATTEMPTS = 5
 PAGE_SIZE = 50
 YEARS = ("Freshman", "Sophomore", "Junior", "Senior", "Graduate", "Other")
 EVENT_STATUSES = ("draft", "published", "cancelled")
+EVENT_KINDS = ("talk", "webinar")  # weekly talk or monthly webinar
+CALENDAR_MAX_RANGE = 62 * 86400  # a month grid shows at most six weeks
 
 
 def validate_production_config():
@@ -211,6 +213,7 @@ def init_db():
         ])
         c.execute("CREATE INDEX IF NOT EXISTS idx_reg_stripe ON registrations(stripe_session_id)")
         _add_columns(c, "speaker_applications", [("updated_at", "updated_at INTEGER")])
+        _add_columns(c, "events", [("kind", "kind TEXT NOT NULL DEFAULT 'talk'")])
         c.execute("CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations(email)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_events_start ON events(starts_at)")
         _seed_demo_events(c)
@@ -373,7 +376,7 @@ def login_required(admin=False):
 
 def public_event(row):
     return {k: row[k] for k in ("id", "title", "speaker_name", "speaker_title", "summary", "starts_at",
-                                 "duration_min", "status")}
+                                 "duration_min", "status", "kind")}
 
 
 # ---------- security hooks ----------
@@ -436,7 +439,7 @@ def handle_unexpected_error(error):
 PAGES = {
     "/": "index.html", "/login": "login.html", "/admin": "admin.html", "/speaker": "speaker.html",
     "/account": "account.html", "/about": "about.html", "/faq": "faq.html", "/privacy": "privacy.html",
-    "/cancel": "cancel.html", "/registered": "registered.html",
+    "/cancel": "cancel.html", "/registered": "registered.html", "/calendar": "calendar.html",
 }
 for _path, _file in PAGES.items():
     app.add_url_rule(_path, _file, lambda f=_file: send_from_directory(PUBLIC, f))
@@ -470,12 +473,27 @@ def config():
     )
 
 
+def _int_arg(name):
+    raw = request.args.get(name, "")
+    return int(raw) if re.fullmatch(r"\d{9,11}", raw) else None
+
+
 @app.get("/api/events")
 def list_events():
-    rows = db().execute(
-        "SELECT * FROM events WHERE status='published' AND starts_at + duration_min*60 > ? ORDER BY starts_at LIMIT 50",
-        (int(time.time()),),
-    )
+    """Upcoming published talks, or (with from/to, for the calendar) published talks in that window, past ones too."""
+    if "from" in request.args or "to" in request.args:
+        start, end = _int_arg("from"), _int_arg("to")
+        if start is None or end is None or not 0 < end - start <= CALENDAR_MAX_RANGE:
+            return err("Invalid date range")
+        rows = db().execute(
+            "SELECT * FROM events WHERE status='published' AND starts_at + duration_min*60 > ? AND starts_at < ?"
+            " ORDER BY starts_at LIMIT 200", (start, end),
+        )
+    else:
+        rows = db().execute(
+            "SELECT * FROM events WHERE status='published' AND starts_at + duration_min*60 > ? ORDER BY starts_at LIMIT 50",
+            (int(time.time()),),
+        )
     return jsonify(events=[public_event(r) for r in rows])
 
 
@@ -1085,6 +1103,7 @@ def _validate_event(d):
     summary = validated_text(d.get("summary", ""), 1000, multiline=True)
     join_url = validated_text(d.get("join_url", ""), 500)
     starts_at, duration, status = d.get("starts_at"), d.get("duration_min", 60), d.get("status", "draft")
+    kind = d.get("kind", "talk")
     if None in (title, speaker, speaker_title, summary, join_url):
         return None, "Title and speaker are required."
     if join_url and not re.fullmatch(r"https://[^\s<>\"']+", join_url):
@@ -1095,7 +1114,9 @@ def _validate_event(d):
         return None, "Length must be between 15 and 480 minutes."
     if status not in EVENT_STATUSES:
         return None, "Invalid status."
-    return (title, speaker, speaker_title, summary, starts_at, duration, join_url, status), None
+    if kind not in EVENT_KINDS:
+        return None, "Invalid talk type."
+    return (title, speaker, speaker_title, summary, starts_at, duration, join_url, status, kind), None
 
 
 @app.post("/api/admin/events")
@@ -1108,8 +1129,8 @@ def admin_create_event():
     if problem:
         return err(problem)
     cur = db().execute(
-        "INSERT INTO events(title,speaker_name,speaker_title,summary,starts_at,duration_min,join_url,status,created_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?)", (*fields, int(time.time())),
+        "INSERT INTO events(title,speaker_name,speaker_title,summary,starts_at,duration_min,join_url,status,kind,"
+        "created_at) VALUES(?,?,?,?,?,?,?,?,?,?)", (*fields, int(time.time())),
     )
     db().commit()
     audit("event_created", g.user["email"], f"{cur.lastrowid}: {fields[0]}")
@@ -1138,7 +1159,7 @@ def admin_update_event(event_id):
         return err(problem)
     db().execute(
         "UPDATE events SET title=?,speaker_name=?,speaker_title=?,summary=?,starts_at=?,duration_min=?,join_url=?,"
-        "status=? WHERE id=?", (*fields, event_id),
+        "status=?,kind=? WHERE id=?", (*fields, event_id),
     )
     db().commit()
     audit("event_updated", g.user["email"], f"{event_id}: {fields[0]} ({fields[7]})")

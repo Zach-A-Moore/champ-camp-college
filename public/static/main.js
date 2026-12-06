@@ -28,7 +28,7 @@
         h("div", {class: "date", "aria-hidden": "true"}, d.toLocaleDateString(undefined, {month: "short"}),
           h("b", {text: String(d.getDate())})),
         h("div", {class: "info"},
-          h("span", {class: "tag", text: "Live online"}),
+          h("span", {class: e.kind === "webinar" ? "tag in" : "tag", text: e.kind === "webinar" ? "Monthly webinar" : "Live online"}),
           h("h3", {id: "ev-" + e.id, text: e.title}),
           h("p", {class: "muted", text: `${fmtWhen(e.starts_at)} · ${isTba(e) ? "Speaker to be announced" : e.speaker_name}`}),
           e.summary ? h("p", {text: e.summary}) : null),

@@ -54,6 +54,8 @@
         <div class="field"><label for="evDuration">Length (minutes)</label><input id="evDuration" type="number" min="15" max="480" value="60"></div>
         <div class="field full"><label for="evSummary">One-line summary (shown to students)</label><textarea id="evSummary" rows="3" maxlength="1000"></textarea></div>
         <div class="field full"><label for="evJoin">Join link (only emailed to registrants)</label><input id="evJoin" type="url" maxlength="500" placeholder="https://"></div>
+        <div class="field"><label for="evKind">Type</label>
+          <select id="evKind"><option value="talk">Weekly talk</option><option value="webinar">Monthly webinar</option></select></div>
         <div class="field"><label for="evStatus">Status</label>
           <select id="evStatus"><option value="draft">Draft (hidden)</option><option value="published">Published</option><option value="cancelled">Cancelled</option></select></div>
         <div class="field" id="notifyWrap" hidden><label class="demo-captcha" for="evNotify"><input type="checkbox" id="evNotify" checked> Email registrants that it's cancelled</label></div>

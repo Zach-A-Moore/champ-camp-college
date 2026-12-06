@@ -26,7 +26,7 @@ Unknown page URLs get an HTML 404 page; unknown `/api/*` URLs get JSON.
 - An email that already has a paid registration is never charged again; the confirmation is re-sent instead.
   Abandoned checkouts reuse the same pending row when the student tries again.
 - Cancelling stops talk emails but does not refund automatically. Issue refunds from the Stripe dashboard.
-- Public: `GET /api/events`, `POST /api/registrations` (returns a Stripe Checkout URL), `GET /api/registrations/checkout-status`,
+- Public: `GET /api/events` (upcoming talks, or `?from=&to=` Unix times, at most 62 days apart, for the calendar page), `POST /api/registrations` (returns a Stripe Checkout URL), `GET /api/registrations/checkout-status`,
   `POST /api/registrations/cancel`, `POST /api/stripe/webhook` (Stripe signature required; exempt from CSRF)
 - Signed in: `GET /api/me/registrations`, `POST /api/me/registrations/<id>/cancel`, `GET /api/me/applications`,
   `PATCH /api/me/applications/<id>`, `POST /api/me/applications/<id>/withdraw`
