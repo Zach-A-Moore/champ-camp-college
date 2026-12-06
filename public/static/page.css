@@ -223,3 +223,64 @@ td .btn{margin:2px 4px 2px 0}
 .box section,.prose section{padding:0}
 .box section+section{margin-top:28px}
 .stat .linklike{text-decoration:underline;margin-top:4px}
+
+/* ---------- talk calendar ---------- */
+.cal-section{padding:40px 0 64px}
+.cal-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
+.cal-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-nav h2{font-size:1.6rem;font-weight:400;min-width:11ch;text-align:center;margin:0 6px}
+.cal-arrow{min-width:44px;min-height:44px;font-size:1.1rem}
+.seg{display:inline-flex;border:2px solid var(--black)}
+.seg button{background:#fff;color:var(--black);border:0;font:inherit;font-weight:700;font-size:.85rem;padding:0 18px;min-height:40px;cursor:pointer}
+.seg button+button{border-left:2px solid var(--black)}
+.seg button[aria-pressed="true"]{background:var(--black);color:#fff}
+.seg button:hover{text-decoration:underline;text-underline-offset:3px}
+.cal{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff;border:1px solid var(--line)}
+.cal th{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mid);font-weight:700;padding:10px 8px;text-align:left;border-bottom:2px solid var(--black)}
+.cal td{vertical-align:top;border:1px solid var(--line);height:118px;padding:6px}
+.cal td.out{background:#f7f7f7}
+.cal td.out .cal-num{color:var(--mid)}
+.cal-num{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;font-weight:700;font-size:.85rem}
+.cal td.today .cal-num{background:var(--black);color:#fff;border-radius:50%}
+.cal-evs{list-style:none;padding:0;margin-top:4px;display:flex;flex-direction:column;gap:4px}
+.cal-ev{display:block;width:100%;min-height:28px;text-align:left;font:inherit;font-size:.78rem;line-height:1.3;padding:4px 6px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-ev:hover{background:#000;text-decoration:underline}
+.cal-ev.webinar{background:#fff;color:var(--black);border:1px dashed var(--black)}
+.cal-ev.webinar:hover{background:var(--light)}
+.cal-ev.past{background:#e6e6e6;color:#333;border-color:#bbb}
+.cal-ev-time{font-weight:700}
+.cal-body .empty{margin-top:16px}
+.cal-detail{position:relative;background:#fff;border:1px solid var(--line);border-top:4px solid var(--black);padding:8px 24px;margin-top:24px}
+.cal-detail .event{border:0}
+.cal-close{position:absolute;top:12px;right:12px}
+.cal-detail .info{padding-right:72px}
+.cal-card .info h3:focus{outline:none}
+.cal-card .info h3:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.cal-actions{margin-top:12px}
+.cal-registered{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.tag.ended{background:#e6e6e6;color:#333;margin-left:6px}
+.cal-list{list-style:none;padding:0;background:#fff;border:1px solid var(--line);padding:0 24px}
+.cal-list li{border:0;margin:0;padding:0}
+.cal-list li+li{border-top:1px solid var(--line)}
+.cal-list li:focus{outline:none}
+.cal-list li:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.cal-list .event,.cal-list .event:first-child{border:0}
+.cal-foot{margin-top:24px;text-align:center}
+@media(max-width:700px){
+  .cal-section{padding-top:24px}
+  .cal-bar{flex-direction:column;align-items:stretch}
+  .cal-nav{justify-content:space-between}
+  .cal-nav h2{flex:1;font-size:1.3rem;min-width:0}
+  #calToday{order:4;width:100%}
+  .seg{align-self:flex-start}
+  .cal th{padding:6px 2px;text-align:center;letter-spacing:0}
+  .cal td{height:72px;padding:2px}
+  .cal-num{min-width:24px;height:24px;font-size:.78rem}
+  .cal-ev{padding:2px;font-size:.68rem;text-align:center;white-space:normal}
+  .cal-ev-title{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .cal-detail,.cal-list{padding:4px 16px}
+  .cal-detail{padding-top:52px}
+  .cal-detail .info{padding-right:0}
+}
+@media(max-width:400px){.cal-ev-time{font-size:.62rem}}
+.cal-link{margin-top:28px}

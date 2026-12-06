@@ -191,7 +191,7 @@ const CCC = (() => {
     const host = $("#site-header");
     if (!host) return;
     const items = [
-      navLink("index.html#events", "Talks"),
+      navLink("calendar.html", "Calendar", "calendar"),
       navLink("index.html#speakers", "Speakers"),
       navLink("speaker.html", "Speak", "speaker"),
       navLink("about.html", "About", "about"),
@@ -250,7 +250,7 @@ const CCC = (() => {
         h("p", {text: "Weekly business talks from real operators and leaders, live online for college students."}),
         contact ? h("p", {}, "Questions? ", h("a", {href: "mailto:" + contact, text: contact})) : null),
       h("div", {}, h("b", {text: "Students"}), h("ul", {},
-        h("li", {}, h("a", {href: "index.html#events", text: "Upcoming talks"})),
+        h("li", {}, h("a", {href: "calendar.html", text: "Talk calendar"})),
         h("li", {}, h("a", {href: "index.html#register", text: "Register"})),
         h("li", {}, h("a", {href: "account.html", text: "My account"})))),
       h("div", {}, h("b", {text: "Champ Camp"}), h("ul", {},
@@ -298,7 +298,7 @@ const Demo = (() => {
       ["Being a Mediator", "Speaker to be announced", "", "Resolving conflict so every party leaves with an outcome they can accept."],
     ];
     return rows.map(([title, speaker_name, speaker_title, summary], i) => ({
-      id: i + 1, title, speaker_name, speaker_title, summary, duration_min: 60, join_url: "", status: "published",
+      id: i + 1, title, speaker_name, speaker_title, summary, duration_min: 60, join_url: "", status: "published", kind: "talk",
       starts_at: Math.floor(t.getTime() / 1000) + i * 7 * 86400, created_at: now(), invites_sent_at: null}));
   }
 
@@ -306,7 +306,7 @@ const Demo = (() => {
   const state = () => { const s = st(); if (!s.events) { s.events = seedEvents(); save(s); } return s; };
   const log = (s, event, email, detail) => s.audit.unshift({id: nextId(s.audit), ts: now(), event, email: email || "", ip: "demo", detail: detail || ""});
   const pub = e => ({id: e.id, title: e.title, speaker_name: e.speaker_name, speaker_title: e.speaker_title,
-    summary: e.summary, starts_at: e.starts_at, duration_min: e.duration_min, status: e.status});
+    summary: e.summary, starts_at: e.starts_at, duration_min: e.duration_min, status: e.status, kind: e.kind || "talk"});
   const active = r => !r.cancelled_at && ["paid", "free"].includes(r.payment_status || "free");
   const upcoming = e => e.status === "published" && e.starts_at + e.duration_min * 60 > now();
   const page = (rows, q) => {
@@ -358,7 +358,13 @@ const Demo = (() => {
     const done = v => { save(s); return v; };
     let m;
 
-    if (path === "/api/events") return {events: s.events.filter(upcoming).sort((a, b) => a.starts_at - b.starts_at).map(pub)};
+    if (path === "/api/events") {
+      const sorted = s.events.slice().sort((a, b) => a.starts_at - b.starts_at);
+      if (!q.has("from") && !q.has("to")) return {events: sorted.filter(upcoming).map(pub)};
+      const from = Number(q.get("from")), to = Number(q.get("to"));
+      if (!Number.isInteger(from) || !Number.isInteger(to) || !(to - from > 0 && to - from <= 62 * 86400)) fail("Invalid date range");
+      return {events: sorted.filter(e => e.status === "published" && e.starts_at + e.duration_min * 60 > from && e.starts_at < to).map(pub)};
+    }
 
     if (path === "/api/auth/request") {
       if (!okEmail(d.email)) fail("Enter a valid email address");
@@ -499,8 +505,9 @@ const Demo = (() => {
       if (!String(d.title || "").trim() || !String(d.speaker_name || "").trim()) fail("Title and speaker are required.");
       if (d.join_url && !/^https:\/\/\S+$/.test(d.join_url)) fail("The join link must start with https://");
       if (!Number.isInteger(d.starts_at)) fail("Enter a valid date and time.");
+      if (d.kind !== undefined && !["talk", "webinar"].includes(d.kind)) fail("Invalid talk type.");
     };
-    const fields = ["title", "speaker_name", "speaker_title", "summary", "starts_at", "duration_min", "join_url", "status"];
+    const fields = ["title", "speaker_name", "speaker_title", "summary", "starts_at", "duration_min", "join_url", "status", "kind"];
     if (path === "/api/admin/events" && verb === "POST") {
       checkEvent();
       const e = {id: nextId(s.events), created_at: now(), invites_sent_at: null};

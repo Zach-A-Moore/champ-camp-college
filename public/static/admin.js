@@ -122,6 +122,7 @@
     $("#evSummary").value = e ? e.summary : "";
     $("#evJoin").value = e ? e.join_url : "";
     $("#evStatus").value = e ? e.status : "draft";
+    $("#evKind").value = e && e.kind === "webinar" ? "webinar" : "talk";
     $("#eventForm").dataset.was = e ? e.status : "";
     syncNotify();
     $("#eventForm").hidden = false;
@@ -134,8 +135,9 @@
   async function loadEvents() {
     const data = await api("/api/admin/events");
     events = data.rows;
-    table($("#eventTable"), ["starts_at", "title", "speaker_name", "status", "registered", "join_link", "actions"], events, (c, r) => {
+    table($("#eventTable"), ["starts_at", "kind", "title", "speaker_name", "status", "registered", "join_link", "actions"], events, (c, r) => {
       if (c === "starts_at") return h("td", {text: fmtWhen(r.starts_at)});
+      if (c === "kind") return h("td", {text: r.kind === "webinar" ? "Monthly webinar" : "Weekly talk"});
       if (c === "status") return h("td", {}, badge(r.status));
       if (c === "join_link") return h("td", {text: r.join_url ? (r.invites_sent_at ? `Sent ${fmtStamp(r.invites_sent_at)}` : "Added, not sent") : "Missing"});
       if (c !== "actions") return undefined;
@@ -157,7 +159,7 @@
     }
     const body = {title: $("#evTitle").value, speaker_name: $("#evSpeaker").value, speaker_title: $("#evSpeakerTitle").value,
       summary: $("#evSummary").value, starts_at: start, duration_min: Number($("#evDuration").value) || 60,
-      join_url: $("#evJoin").value.trim(), status: $("#evStatus").value, notify: !$("#notifyWrap").hidden && $("#evNotify").checked};
+      join_url: $("#evJoin").value.trim(), status: $("#evStatus").value, kind: $("#evKind").value, notify: !$("#notifyWrap").hidden && $("#evNotify").checked};
     await busy(ev.target.querySelector("button[type=submit]"), "Saving…", async () => {
       try {
         const r = editingId ? await api(`/api/admin/events/${editingId}`, body, "PUT") : await api("/api/admin/events", body);
