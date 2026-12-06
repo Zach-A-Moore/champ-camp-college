@@ -25,9 +25,10 @@
         try { const res = await api("/api/registrations/cancel", {token, confirm: true}); done(res.registration); }
         catch (x) { say("#msg", x.message, "err"); }
       }));
-      state.replaceChildren(h("p", {text: `Cancel your registration for ${describe(r)}?`}),
+      // Native replaceChildren() would print a null child as the text "null", so drop empty parts first.
+      state.replaceChildren(...[h("p", {text: `Cancel your registration for ${describe(r)}?`}),
         r.paid ? h("p", {class: "muted", text: "Cancelling doesn't refund your payment automatically. Reply to your confirmation email if you need a refund."}) : null,
-        h("div", {class: "btn-row"}, btn, h("a", {class: "btn ghost", href: "index.html", text: "Keep it"})));
+        h("div", {class: "btn-row"}, btn, h("a", {class: "btn ghost", href: "index.html", text: "Keep it"}))].filter(Boolean));
     } catch (x) {
       state.replaceChildren(h("p", {text: x.message}), h("p", {}, "You can also manage registrations in ", h("a", {href: "account.html", text: "My account"}), "."));
     }

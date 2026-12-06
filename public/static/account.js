@@ -85,7 +85,8 @@
       }
       list.replaceChildren(...applications.map(a => {
         const li = h("li", {});
-        li.append(
+        // Native append() would print a null child as the text "null", so drop empty parts first.
+        li.append(...[
           h("div", {class: "grow"},
             h("h3", {}, a.kind === "speaker" ? "Speaker application " : "Guest application ",
               h("span", {class: `badge ${a.status}`, text: STATUS[a.status] || a.status})),
@@ -96,7 +97,7 @@
             confirmButton("Withdraw", "Tap again to withdraw", async () => {
               try { await api(`/api/me/applications/${a.id}/withdraw`, {}); say("#msg", "Application withdrawn.", "ok"); loadApps(); }
               catch (x) { say("#msg", x.message, "err"); }
-            })) : null);
+            })) : null].filter(Boolean));
         return li;
       }));
     } catch (x) { say("#msg", x.message, "err"); }
