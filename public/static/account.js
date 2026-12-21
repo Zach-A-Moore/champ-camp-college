@@ -26,7 +26,7 @@
       if (!registrations.length) {
         list.replaceChildren(h("li", {}, h("div", {class: "grow"},
           h("p", {text: "You haven't registered with this email yet."}),
-          h("p", {}, h("a", {class: "btn sm", href: "index.html#register", text: `Register for ${CCC.price()}`})))));
+          h("p", {}, h("a", {class: "btn sm", href: "index.html#register", text: "Register for free"})))));
         return;
       }
       list.replaceChildren(...registrations.map(r => h("li", {},

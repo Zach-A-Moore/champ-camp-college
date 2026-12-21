@@ -36,16 +36,13 @@ TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET)
 ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
-STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
-STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
-PRICE_CENTS = int(os.environ.get("REGISTRATION_PRICE_CENTS", "500") or 500)
 # Optional Stripe Payment Link for donations. Stripe hosts the whole donation flow, so no card data,
 # donor details or webhook traffic for donations ever reach this server. Only Stripe link URLs are accepted.
 DONATION_URL_RAW = os.environ.get("DONATION_URL", "").strip()
 DONATION_URL_RE = r"https://(buy|donate)\.stripe\.com/[A-Za-z0-9_\-]{4,100}"
 DONATION_URL = DONATION_URL_RAW if re.fullmatch(DONATION_URL_RE, DONATION_URL_RAW) else ""
-# Without a Stripe key, development skips the payment step (clearly labeled). Production always requires Stripe.
-PAYMENTS_SIMULATED = not STRIPE_SECRET_KEY and not IS_PROD
+# Registration is free. 'paid' rows are from when registration cost $5 (sandbox era) and still count;
+# 'pending' rows are checkouts that were never finished and do not.
 ACTIVE_REG = "r.cancelled_at IS NULL AND r.payment_status IN ('paid','free')"
 CODE_TTL = 10 * 60
 MAX_CODE_ATTEMPTS = 5
@@ -80,12 +77,6 @@ def validate_production_config():
     # Links in emails must never be built from the request's Host header in production.
     if not re.fullmatch(r"https://[A-Za-z0-9.\-]+(:\d+)?", PUBLIC_URL):
         missing.append("PUBLIC_URL (e.g. https://champcampcollege.com)")
-    if not re.fullmatch(r"(sk|rk)_(test|live)_[A-Za-z0-9]+", STRIPE_SECRET_KEY):
-        missing.append("STRIPE_SECRET_KEY (a Stripe secret or restricted key)")
-    if not STRIPE_WEBHOOK_SECRET.startswith("whsec_"):
-        missing.append("STRIPE_WEBHOOK_SECRET (the signing secret of your Stripe webhook endpoint)")
-    if not 50 <= PRICE_CENTS <= 100_000:
-        missing.append("REGISTRATION_PRICE_CENTS (between 50 and 100000)")
     if DONATION_URL_RAW and not DONATION_URL:
         missing.append("DONATION_URL (a Stripe Payment Link such as https://buy.stripe.com/..., or leave it empty)")
     if missing:
@@ -206,7 +197,7 @@ def init_db():
         _add_columns(c, "registrations", [
             ("major", "major TEXT"), ("year", '"year" TEXT'),
             ("event_id", "event_id INTEGER REFERENCES events(id)"), ("cancelled_at", "cancelled_at INTEGER"),
-            # Rows created before fees existed stay 'free'; new rows start 'pending' until Stripe confirms payment.
+            # 'free' is the normal state; 'paid'/'pending' rows and the Stripe columns are kept from the $5 period.
             ("payment_status", "payment_status TEXT NOT NULL DEFAULT 'free'"),
             ("amount_cents", "amount_cents INTEGER NOT NULL DEFAULT 0"),
             ("stripe_session_id", "stripe_session_id TEXT"), ("paid_at", "paid_at INTEGER"),
@@ -382,9 +373,6 @@ def public_event(row):
 # ---------- security hooks ----------
 @app.before_request
 def _csrf():
-    # Stripe's server-to-server webhook has no browser session; it is authenticated by its signature instead.
-    if request.path == "/api/stripe/webhook":
-        return None
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         tok = session.get("csrf")
         sent = request.headers.get("X-CSRF-Token", "")
@@ -439,7 +427,7 @@ def handle_unexpected_error(error):
 PAGES = {
     "/": "index.html", "/login": "login.html", "/admin": "admin.html", "/speaker": "speaker.html",
     "/account": "account.html", "/about": "about.html", "/faq": "faq.html", "/privacy": "privacy.html",
-    "/cancel": "cancel.html", "/registered": "registered.html", "/calendar": "calendar.html",
+    "/cancel": "cancel.html", "/calendar": "calendar.html",
 }
 for _path, _file in PAGES.items():
     app.add_url_rule(_path, _file, lambda f=_file: send_from_directory(PUBLIC, f))
@@ -466,8 +454,6 @@ def config():
         csrf=session["csrf"],
         turnstileSiteKey=TURNSTILE_SITE,
         contactEmail=CONTACT_EMAIL,
-        priceCents=PRICE_CENTS,
-        paymentsSimulated=PAYMENTS_SIMULATED,
         donationUrl=DONATION_URL,
         user={"email": u["email"], "role": u["role"]} if u else None,
     )
@@ -603,71 +589,13 @@ def logout():
     return jsonify(ok=True, csrf=session["csrf"])
 
 
-# ---------- payments (Stripe Checkout; card details never touch this server) ----------
-def stripe_request(method, path, data=None):
-    """Minimal Stripe REST call (no SDK dependency). Raises on any non-2xx response."""
-    body = urllib.parse.urlencode(data).encode() if data is not None else None
-    req = urllib.request.Request(f"https://api.stripe.com/v1/{path}", data=body, method=method, headers={
-        "Authorization": "Bearer " + STRIPE_SECRET_KEY, "Stripe-Version": "2024-06-20",
-    })
-    with urllib.request.urlopen(req, timeout=10) as r:
-        return json.load(r)
-
-
-def create_checkout(reg_id, email):
-    if PAYMENTS_SIMULATED:
-        token = cancel_signer.dumps({"sim": reg_id})
-        return f"sim_{reg_id}_{secrets.token_hex(8)}", site_url("/registered?sim=" + token)
-    s = stripe_request("POST", "checkout/sessions", {
-        "mode": "payment",
-        "customer_email": email,
-        "client_reference_id": str(reg_id),
-        "metadata[registration_id]": str(reg_id),
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": "usd",
-        "line_items[0][price_data][unit_amount]": str(PRICE_CENTS),
-        "line_items[0][price_data][product_data][name]": "Champ Camp College registration: all weekly talks",
-        "success_url": site_url("/registered") + "?session_id={CHECKOUT_SESSION_ID}",
-        "cancel_url": site_url("/?payment=cancelled#register"),
-    })
-    return s["id"], s["url"]
-
-
-def mark_paid(reg_id, session_id, amount):
-    """Idempotently mark a registration paid and send the confirmation once."""
-    c = db()
-    cur = c.execute(
-        "UPDATE registrations SET payment_status='paid', paid_at=?, amount_cents=? "
-        "WHERE id=? AND stripe_session_id=? AND payment_status='pending'",
-        (int(time.time()), amount, reg_id, session_id),
-    )
-    c.commit()
-    if cur.rowcount:
-        row = c.execute("SELECT name,email FROM registrations WHERE id=?", (reg_id,)).fetchone()
-        audit("payment_received", row["email"], f"reg {reg_id}: {amount} cents")
-        try_email(row["email"], "You're registered: Champ Camp College", _confirmation_email(reg_id, row["name"], amount))
-    return bool(cur.rowcount)
-
-
-def _verified_paid_session(session):
-    """True only if Stripe reports this session fully paid at our price."""
-    return (session.get("payment_status") == "paid" and session.get("amount_total") == PRICE_CENTS
-            and session.get("currency") == "usd")
-
-
 # ---------- api: student registration ----------
-def _money(cents):
-    return f"${cents / 100:.2f}".replace(".00", "")
-
-
-def _confirmation_email(reg_id, name, amount):
+def _confirmation_email(reg_id, name):
     token = cancel_signer.dumps(reg_id)
-    paid = f" We received your {_money(amount)} registration payment." if amount else ""
     return (
-        f"Hi {name},\n\nYou're registered for every weekly Champ Camp College talk this season.{paid}\n\n"
+        f"Hi {name},\n\nYou're registered for every weekly Champ Camp College talk this season. It's free.\n\n"
         "We'll email your join link before each talk. Talks are live online.\n\n"
-        f"To stop receiving talk emails, cancel here: {site_url('/cancel?t=' + token)}\n"
-        "Cancelling doesn't refund your payment automatically; reply to this email if you need a refund.\n\n"
+        f"To stop receiving talk emails, cancel here: {site_url('/cancel?t=' + token)}\n\n"
         "See you there,\nChamp Camp College"
     )
 
@@ -692,97 +620,27 @@ def register_student():
     active = c.execute(f"SELECT id FROM registrations r WHERE email=? AND event_id IS NULL AND {ACTIVE_REG}",
                        (email,)).fetchone()
     if active:
-        # Don't charge twice. Re-send the confirmation so the owner of the address gets their links.
+        # Don't register twice. Re-send the confirmation so the owner of the address gets their links.
         audit("registration_duplicate", email)
-        try_email(email, "You're already registered: Champ Camp College",
-                  _confirmation_email(active["id"], name, 0))
+        try_email(email, "You're already registered: Champ Camp College", _confirmation_email(active["id"], name))
         return jsonify(ok=True, already_registered=True)
+    # A checkout started back when registration cost $5 but never finished: reuse that row as a free one.
     pending = c.execute("SELECT id FROM registrations WHERE email=? AND event_id IS NULL AND cancelled_at IS NULL"
                         " AND payment_status='pending' ORDER BY id DESC LIMIT 1", (email,)).fetchone()
     if pending:
         reg_id = pending["id"]
-        c.execute('UPDATE registrations SET name=?, school=?, major=?, "year"=? WHERE id=?',
-                  (name, school, major, year, reg_id))
+        c.execute('UPDATE registrations SET name=?, school=?, major=?, "year"=?, payment_status=\'free\','
+                  " created_at=? WHERE id=?", (name, school, major, year, int(time.time()), reg_id))
     else:
         reg_id = c.execute(
             'INSERT INTO registrations(name,email,school,major,"year",session,event_id,created_at,payment_status)'
-            " VALUES(?,?,?,?,?,?,?,?,'pending')",
+            " VALUES(?,?,?,?,?,?,?,?,'free')",
             (name, email, school, major, year, "All weekly talks", None, int(time.time())),
         ).lastrowid
     c.commit()
-    try:
-        session_id, url = create_checkout(reg_id, email)
-    except Exception:
-        app.logger.exception("Stripe checkout creation failed")
-        return err("We couldn't start the payment. Please try again in a moment.", 502)
-    c.execute("UPDATE registrations SET stripe_session_id=? WHERE id=?", (session_id, reg_id))
-    c.commit()
-    audit("checkout_started", email, f"reg {reg_id}")
-    return jsonify(ok=True, checkout_url=url)
-
-
-@app.get("/api/registrations/checkout-status")
-def checkout_status():
-    """Called by the post-payment page. Confirms with Stripe directly, so it works even before the webhook lands."""
-    if not rate_limit(f"status:{request.remote_addr}", 60, 600):
-        return err("Too many requests. Try again later.", 429)
-    c = db()
-    sim = request.args.get("sim", "")
-    if sim:
-        if not PAYMENTS_SIMULATED:
-            return err("Not found", 404)
-        try:
-            reg_id = cancel_signer.loads(sim)["sim"]
-        except (BadSignature, TypeError, KeyError):
-            return err("This link isn't valid.")
-        row = c.execute("SELECT * FROM registrations WHERE id=?", (reg_id,)).fetchone()
-        if not row:
-            return err("This link isn't valid.")
-        mark_paid(reg_id, row["stripe_session_id"], PRICE_CENTS)
-    else:
-        session_id = request.args.get("session_id", "")
-        if not re.fullmatch(r"cs_(test|live)_[A-Za-z0-9]{10,200}", session_id):
-            return err("This link isn't valid.")
-        row = c.execute("SELECT * FROM registrations WHERE stripe_session_id=?", (session_id,)).fetchone()
-        if not row:
-            return err("This link isn't valid.")
-        if row["payment_status"] == "pending" and not PAYMENTS_SIMULATED:
-            try:
-                s = stripe_request("GET", "checkout/sessions/" + session_id)
-            except Exception:
-                app.logger.exception("Stripe session lookup failed")
-                return jsonify(status="pending", first_name=row["name"].split()[0])
-            if _verified_paid_session(s):
-                mark_paid(row["id"], session_id, s["amount_total"])
-    row = c.execute("SELECT * FROM registrations WHERE id=?", (row["id"],)).fetchone()
-    status = "paid" if row["payment_status"] in ("paid", "free") else "pending"
-    return jsonify(status=status, first_name=row["name"].split()[0], simulated=PAYMENTS_SIMULATED)
-
-
-def _stripe_signature_ok(payload, header):
-    """Verify Stripe's `Stripe-Signature` header (HMAC-SHA256 of 't.payload'), rejecting events older than 5 min."""
-    try:
-        parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
-        ts = int(parts.get("t", "0"))
-    except ValueError:
-        return False
-    signatures = [v for k, v in (p.split("=", 1) for p in header.split(",") if "=" in p) if k == "v1"]
-    expected = hmac.new(STRIPE_WEBHOOK_SECRET.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
-    return abs(time.time() - ts) <= 300 and any(hmac.compare_digest(expected, s) for s in signatures)
-
-
-@app.post("/api/stripe/webhook")
-def stripe_webhook():
-    payload = request.get_data()
-    if not STRIPE_WEBHOOK_SECRET or not _stripe_signature_ok(payload, request.headers.get("Stripe-Signature", "")):
-        return err("Invalid signature", 400)
-    event = json.loads(payload)
-    if event.get("type") in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
-        s = event["data"]["object"]
-        reg_id = (s.get("metadata") or {}).get("registration_id", "")
-        if reg_id.isdigit() and _verified_paid_session(s):
-            mark_paid(int(reg_id), s["id"], s["amount_total"])
-    return jsonify(received=True)
+    audit("registration_created", email, f"reg {reg_id}")
+    try_email(email, "You're registered: Champ Camp College", _confirmation_email(reg_id, name))
+    return jsonify(ok=True, registered=True)
 
 
 def _registration_with_event(where, params):
@@ -951,12 +809,6 @@ def admin_summary():
         upcoming_events=one("SELECT COUNT(*) FROM events WHERE status='published' AND starts_at>?", now),
         active_registrations=one(f"SELECT COUNT(*) FROM registrations r WHERE {ACTIVE_REG}"),
         registrations_7d=one(f"SELECT COUNT(*) FROM registrations r WHERE {ACTIVE_REG} AND created_at>?", now - 7 * 86400),
-        paid_registrations=one("SELECT COUNT(*) FROM registrations r WHERE payment_status='paid' AND cancelled_at IS NULL"),
-        revenue_cents=one("SELECT COALESCE(SUM(amount_cents),0) FROM registrations WHERE payment_status='paid'"),
-        abandoned_checkouts=one("SELECT COUNT(*) FROM registrations WHERE payment_status='pending' AND cancelled_at IS NULL"
-                                " AND created_at<?", now - 3600),
-        price_cents=PRICE_CENTS,
-        payments_simulated=PAYMENTS_SIMULATED,
         next_event=dict(r) if (r := c.execute(
             "SELECT e.id,e.title,e.starts_at,e.join_url!='' AS has_link,e.invites_sent_at,"
             f" (SELECT COUNT(DISTINCT r.email) FROM registrations r WHERE (r.event_id=e.id OR r.event_id IS NULL) AND {ACTIVE_REG})"

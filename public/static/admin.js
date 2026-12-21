@@ -42,9 +42,7 @@
       stat(s.pending_applications, "applications waiting for review", "applications"),
       stat(s.upcoming_events, "upcoming published talks", "events"),
       stat(s.active_registrations, "active registrations", "registrations"),
-      stat(s.registrations_7d, "new registrations in the last 7 days"),
-      stat(CCC.money(s.revenue_cents), `collected from ${s.paid_registrations} paid registration${s.paid_registrations === 1 ? "" : "s"}` + (s.payments_simulated ? " (simulated payments)" : "")),
-      stat(s.abandoned_checkouts, "checkouts started but not paid (over an hour old)", "registrations"));
+      stat(s.registrations_7d, "new registrations in the last 7 days"));
     const n = s.next_event;
     if (!n) {
       $("#nextEvent").replaceChildren(h("p", {}, "No upcoming talks are published. ",
@@ -172,7 +170,7 @@
 
   // ---------- registrations ----------
   const regQuery = () => new URLSearchParams({status: $("#regStatus").value, q: $("#regQ").value.trim()});
-  const PAY = {paid: "Paid", pending: "Not paid", free: "Pre-fee"};
+  const PAY = {paid: "Paid", pending: "Unfinished checkout", free: "Free"};
 
   async function loadRegistrations() {
     const q = regQuery(); q.set("page", pages.registrations);

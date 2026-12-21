@@ -261,19 +261,14 @@ const CCC = (() => {
       h("p", {class: "legal", text: `© ${new Date().getFullYear()} Champ Camp, a 501(c)(3) nonprofit · champcampcollege.com`})));
   }
 
-  // Registration price, e.g. "$5". Falls back to $5 until the config has loaded.
   const money = cents => `$${(cents / 100).toFixed(2)}`.replace(".00", "");
-  const price = () => money(cfg && cfg.priceCents ? cfg.priceCents : 500);
 
   renderHeader(null);
   renderFooter(null);
-  init().then(c => {
-    renderHeader(c.user); renderFooter(c);
-    document.querySelectorAll("[data-price]").forEach(el => (el.textContent = price()));
-  });
+  init().then(c => { renderHeader(c.user); renderFooter(c); });
 
   return {init, api, captcha, logout, h, $, say, busy, validate, fmtDate, fmtTime, fmtWhen, fmtStamp, tzName,
-    calendarLink, money, price, isDemo: () => demo, config: () => cfg};
+    calendarLink, money, isDemo: () => demo, config: () => cfg};
 })();
 
 // ---------- Browser-only demo (localhost) ----------
@@ -336,7 +331,7 @@ const Demo = (() => {
 
   const config = () => {
     const s = st();
-    return {csrf: "demo", turnstileSiteKey: "", contactEmail: "", priceCents: 500, paymentsSimulated: true, donationUrl: "", user: s.me ? {email: s.me.email, role: s.me.role} : null};
+    return {csrf: "demo", turnstileSiteKey: "", contactEmail: "", donationUrl: "", user: s.me ? {email: s.me.email, role: s.me.role} : null};
   };
 
   function regView(s, r) {
@@ -395,20 +390,11 @@ const Demo = (() => {
       if (d.captcha !== "ok") fail("Please tick the captcha box");
       const email = d.email.trim().toLowerCase();
       if (s.regs.some(x => x.email === email && active(x))) { log(s, "registration_duplicate", email); return done({ok: true, already_registered: true}); }
-      let r = s.regs.find(x => x.email === email && !x.cancelled_at && x.payment_status === "pending");
-      if (!r) {
-        r = {id: nextId(s.regs), email, event_id: null, created_at: now(), cancelled_at: null, payment_status: "pending", amount_cents: 0, paid_at: null};
-        s.regs.unshift(r);
-      }
-      Object.assign(r, {name: d.name.trim(), school: d.school || "", major: d.major, year: d.year});
-      log(s, "checkout_started", email, `reg ${r.id}`);
-      return done({ok: true, checkout_url: "registered.html?demo=" + r.id});
-    }
-    if (path === "/api/registrations/checkout-status") {
-      const r = s.regs.find(x => String(x.id) === q.get("demo"));
-      if (!r) fail("This link isn't valid.");
-      if (r.payment_status === "pending") { r.payment_status = "paid"; r.paid_at = now(); r.amount_cents = 500; log(s, "payment_received", r.email, `reg ${r.id}: 500 cents`); }
-      return done({status: "paid", first_name: r.name.split(" ")[0], simulated: true, demoCancelUrl: "cancel.html?t=demo-" + r.id});
+      const r = {id: nextId(s.regs), email, event_id: null, created_at: now(), cancelled_at: null, payment_status: "free", amount_cents: 0, paid_at: null,
+        name: d.name.trim(), school: d.school || "", major: d.major, year: d.year};
+      s.regs.unshift(r);
+      log(s, "registration_created", email, `reg ${r.id}`);
+      return done({ok: true, registered: true, demoCancelUrl: "cancel.html?t=demo-" + r.id});
     }
     if (path === "/api/registrations/cancel") {
       const r = s.regs.find(x => "demo-" + x.id === d.token);
@@ -466,10 +452,6 @@ const Demo = (() => {
         upcoming_events: s.events.filter(e => e.status === "published" && e.starts_at > now()).length,
         active_registrations: s.regs.filter(active).length,
         registrations_7d: s.regs.filter(r => active(r) && r.created_at > now() - 7 * 86400).length,
-        paid_registrations: s.regs.filter(r => !r.cancelled_at && r.payment_status === "paid").length,
-        revenue_cents: s.regs.filter(r => r.payment_status === "paid").reduce((t, r) => t + r.amount_cents, 0),
-        abandoned_checkouts: s.regs.filter(r => !r.cancelled_at && r.payment_status === "pending" && r.created_at < now() - 3600).length,
-        price_cents: 500, payments_simulated: true,
         next_event: next ? {id: next.id, title: next.title, starts_at: next.starts_at, has_link: next.join_url ? 1 : 0,
           invites_sent_at: next.invites_sent_at, registered: audience(next.id).length} : null,
       };

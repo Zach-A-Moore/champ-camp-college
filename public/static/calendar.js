@@ -65,7 +65,7 @@
       return h("p", {class: "cal-registered"}, h("span", {class: "badge approved", text: "You're registered"}),
         " Your join link arrives by email before the talk.");
     }
-    return h("a", {class: "btn", href: "index.html#register", "aria-describedby": titleId, text: `Register for ${CCC.price()}`});
+    return h("a", {class: "btn", href: "index.html#register", "aria-describedby": titleId, text: "Register for free"});
   }
 
   function talkCard(e, headingTag, idPrefix) {
