@@ -90,7 +90,8 @@ button.linklike{background:none;border:0;font:inherit;cursor:pointer;padding:0;c
 .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
 /* ---------- hero ---------- */
-.hero{background:radial-gradient(ellipse at 78% 45%,var(--navy-2) 0,var(--black) 70%);color:#fff;padding:84px 0 72px;position:relative;overflow:hidden}
+/* hero photo sits under a 90%+ navy wash so small gold and grey text keeps 4.5:1 even over white pixels */
+.hero{background:radial-gradient(ellipse at 78% 45%,rgba(31,52,71,.9) 0,rgba(22,41,56,.94) 70%),url("img/hero-group.jpg") center 30%/cover no-repeat var(--black);color:#fff;padding:84px 0 72px;position:relative;overflow:hidden}
 .hero .wrap{position:relative;z-index:1}
 .hero-logo{display:block;width:min(400px,36vw);height:auto;position:absolute;right:24px;top:50%;transform:translateY(-50%)}
 .hero .wrap>:not(.hero-logo){max-width:calc(100% - min(400px,36vw) - 32px)}
@@ -133,10 +134,11 @@ section.alt .card{background:var(--light);border:0}
 
 /* ---------- photos ---------- */
 .story-title{text-align:center;font-size:1.4rem;margin:56px 0 8px}
-.photo-grid{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
-.past-photo{min-width:0;margin:0;background:#fff;border:1px solid var(--line)}
-.past-photo img{display:block;width:100%;height:auto;aspect-ratio:11/5;object-fit:cover}
-.past-photo figcaption,.prose figcaption{font-size:.85rem;color:var(--mid);padding:10px 14px}
+/* Past-event photos are background design, not content: no captions, edge to edge, used sparingly. */
+section.has-strip{padding-bottom:0}
+.photo-strip{display:grid;grid-template-columns:2fr 1fr 1fr;gap:4px;margin-top:8px;background:var(--black)}
+.photo-strip img{display:block;width:100%;height:300px;object-fit:cover;min-width:0}
+@media(max-width:700px){.photo-strip{grid-template-columns:1fr 1fr}.photo-strip img{height:150px}.photo-strip img:first-child{grid-column:1/-1;height:200px}}
 .prose figure{margin:28px 0}
 .prose figure img{display:block;width:100%;height:auto}
 .prose .about-logo{display:block;width:min(280px,70%);height:auto;margin:0 auto 28px}
