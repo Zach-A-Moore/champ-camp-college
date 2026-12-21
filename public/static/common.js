@@ -183,6 +183,11 @@ const CCC = (() => {
     return last.replace(/\.html$/, "") || "index";
   })();
 
+  // Image URLs are built from the stylesheet's address so they also work on pages served
+  // from a nested path (404, error), which link the stylesheet as /static/page.css.
+  const cssLink = document.querySelector('link[rel="stylesheet"][href$="page.css"]');
+  const img = name => new URL("img/" + name, cssLink ? cssLink.href : location.href.replace(/[^/]*$/, "static/")).href;
+
   function navLink(href, text, key) {
     return h("li", {}, h("a", {href, text, "aria-current": key && key === page ? "page" : null}));
   }
@@ -236,7 +241,9 @@ const CCC = (() => {
     });
     host.className = "site-header";
     host.replaceChildren(h("div", {class: "wrap"},
-      h("a", {class: "logo", href: "index.html"}, "CHAMP CAMP ", h("span", {class: "chev", "aria-hidden": "true", text: ">>"}), " COLLEGE"),
+      h("a", {class: "logo", href: "index.html"},
+        h("img", {class: "logo-mark", src: img("mark-light.png"), alt: "", width: "56", height: "37"}),
+        "CHAMP CAMP ", h("span", {class: "chev", "aria-hidden": "true", text: ">>"}), " COLLEGE"),
       toggle, nav));
   }
 
@@ -246,7 +253,9 @@ const CCC = (() => {
     const contact = c && c.contactEmail;
     host.className = "site-footer";
     host.replaceChildren(h("div", {class: "wrap"},
-      h("div", {class: "about-col"}, h("b", {text: "CHAMP CAMP COLLEGE"}),
+      h("div", {class: "about-col"},
+        h("img", {class: "footer-logo", src: img("logo-light.png"), alt: "Champ Camp: Learn, Grow, Achieve", width: "150", height: "94", loading: "lazy"}),
+        h("b", {text: "CHAMP CAMP COLLEGE"}),
         h("p", {text: "Weekly business talks from real operators and leaders, live online for college students."}),
         contact ? h("p", {}, "Questions? ", h("a", {href: "mailto:" + contact, text: contact})) : null),
       h("div", {}, h("b", {text: "Students"}), h("ul", {},
