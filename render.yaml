@@ -28,8 +28,6 @@ services:
         value: https://champcampcollege.com
       - key: SECRET_KEY
         generateValue: true
-      - key: REGISTRATION_PRICE_CENTS
-        value: "500"
       - key: ADMIN_EMAILS
         sync: false
       - key: CONTACT_EMAIL
@@ -47,10 +45,6 @@ services:
       - key: SMTP_PASS
         sync: false
       - key: SMTP_FROM
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: DONATION_URL         # optional Stripe Payment Link (https://buy.stripe.com/...); empty = "coming soon"
         sync: false

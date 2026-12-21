@@ -1,4 +1,4 @@
-// Homepage: upcoming talks, speakers, and student registration ($5 via Stripe Checkout).
+// Homepage: upcoming talks, speakers, and free student registration.
 (() => {
   const {h, $, api, say, busy, validate, fmtWhen} = CCC;
   const form = $("#regForm");
@@ -56,21 +56,23 @@
   api("/api/events").then(r => {
     events = r.events || [];
     renderEvents(); renderSpeakers();
-    if (events[0]) $("#heroFacts").textContent = `Next talk: ${fmtWhen(events[0].starts_at)} · Online · ${CCC.price()} for every talk this season`;
+    if (events[0]) $("#heroFacts").textContent = `Next talk: ${fmtWhen(events[0].starts_at)} · Online · Free for every talk this season`;
     if (location.hash && location.hash !== "#") { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
   }).catch(e => {
     $("#eventList").replaceChildren(h("p", {class: "empty", text: "We couldn't load the schedule right now. " + e.message}));
     renderSpeakers();
   });
 
-  if (new URLSearchParams(location.search).get("payment") === "cancelled") {
-    say("#payNote", "Payment wasn't completed, so you aren't registered yet. Fill in the form again whenever you're ready.", "err");
-  }
-
-  function showAlready(email) {
-    const heading = h("h3", {tabindex: "-1", text: "You're already registered"});
+  // Shown in place of the form after a new or repeat registration.
+  function showDone(email, already, demoCancelUrl) {
+    const first = $("#regName").value.trim().split(/\s+/)[0];
+    const heading = h("h3", {tabindex: "-1", text: already ? "You're already registered" : `You're registered, ${first}!`});
     const panel = h("div", {class: "success-panel", role: "status"}, heading,
-      h("p", {}, h("b", {text: email}), " already has a paid registration, so we didn't charge you again. We re-sent your confirmation email."),
+      already
+        ? h("p", {}, h("b", {text: email}), " is already registered for this season. We re-sent your confirmation email.")
+        : h("p", {}, "Your spot is confirmed for every weekly talk this season. We sent a confirmation to ", h("b", {text: email}), "."),
+      h("p", {text: "Join links arrive by email before each talk. Check your spam folder if you don't see them."}),
+      demoCancelUrl ? h("p", {class: "muted"}, "Demo: the cancel link from the email would be ", h("a", {href: demoCancelUrl, text: demoCancelUrl}), ".") : null,
       h("div", {class: "btn-row"},
         h("a", {class: "btn", href: "account.html", text: "See my registration"}),
         h("button", {type: "button", class: "btn ghost", text: "Register a different email", onclick: () => {
@@ -79,14 +81,6 @@
     form.hidden = true;
     regArea.append(panel);
     heading.focus();
-  }
-
-  // Only follow redirects to Stripe Checkout or back to our own confirmation page.
-  function safeCheckout(url) {
-    try {
-      const u = new URL(url, location.href);
-      return u.origin === "https://checkout.stripe.com" || (u.origin === location.origin && /\/registered(\.html)?$/.test(u.pathname));
-    } catch { return false; }
   }
 
   form.addEventListener("submit", async e => {
@@ -103,17 +97,14 @@
     const captcha = regCap.token();
     if (!captcha) { say("#regErr", "Please complete the security check above the button.", "err"); return; }
     const button = form.querySelector("button[type=submit]");
-    await busy(button, "Starting secure checkout…", async () => {
+    await busy(button, "Registering…", async () => {
       try {
         const r = await api("/api/registrations", {
           name: els.name.value, email: els.email.value, school: els.school.value, major: els.major.value,
           year: els.year.value, captcha,
         });
-        if (r.already_registered) return showAlready(els.email.value.trim());
-        if (!r.checkout_url || !safeCheckout(r.checkout_url)) throw new Error("We couldn't start the payment. Please try again.");
-        button.textContent = "Redirecting to payment…";
-        location.href = r.checkout_url;
-        await new Promise(() => {}); // keep the button disabled while the browser navigates away
+        if (!r.already_registered && !r.registered) throw new Error("We couldn't finish your registration. Please try again.");
+        showDone(els.email.value.trim(), !!r.already_registered, r.demoCancelUrl);
       } catch (x) {
         say("#regErr", x.message, "err");
         regCap.reset();
